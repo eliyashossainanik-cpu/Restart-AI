@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", "Hind Siliguri", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* RESTART Warm Academic Parchment Design System */
+  --color-paper: #F3EDE0;
+  --color-paper-deep: #ECE5D5;
+  --color-card: #FBF8F1;
+  --color-card-soft: #F6F1E5;
+  --color-border-warm: #D8CEBB;
+  --color-border-strong: #C6B9A0;
+  --color-espresso: #231F1B;
+  --color-espresso-soft: #4E453B;
+  --color-muted-warm: #7A6F5E;
+  --color-terracotta: #A6382C;
+  --color-terracotta-dark: #882C22;
+  --color-gold: #B88625;
+  --color-gold-soft: #F5EACF;
+  --color-sage: #2D6E4E;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #F3EDE0;
+    color: #231F1B;
+    font-family: "Hind Siliguri", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+}
+
+/* Signature horizontal ruled notebook paper background */
+.notebook-paper {
+  background-color: #F3EDE0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(160, 144, 116, 0.2) 31px,
+    rgba(160, 144, 116, 0.2) 32px
+  );
+  background-attachment: local;
+}
+
+/* Subtle graph-paper panel texture */
+.academic-grid {
+  background-image:
+    linear-gradient(to right, rgba(166, 149, 120, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(166, 149, 120, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Signature terracotta L-bracket corners on featured Restart cards */
+.restart-brackets {
+  position: relative;
+}
+
+.restart-brackets::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border: 1.5px solid #A6382C;
+  border-radius: inherit;
+  z-index: 2;
+  -webkit-mask:
+    linear-gradient(#000 0 0) top left / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) top right / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) bottom left / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) bottom right / 18px 18px no-repeat;
+  mask:
+    linear-gradient(#000 0 0) top left / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) top right / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) bottom left / 18px 18px no-repeat,
+    linear-gradient(#000 0 0) bottom right / 18px 18px no-repeat;
+}
+
+/* Warm parchment range slider */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #D8CEBB;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #A6382C;
+  border: 2px solid #FBF8F1;
+  margin-top: -4.5px;
+  box-shadow: 0 1px 4px rgba(35, 31, 27, 0.25);
+}
+
+input[type="range"].studio-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #D8CEBB;
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #A6382C;
+  border: 2px solid #FBF8F1;
+  box-shadow: 0 1px 4px rgba(35, 31, 27, 0.25);
+}
+
+/* Warm slim scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #ECE5D5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C6B9A0;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9E9078;
+}
+
+@keyframes micPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(166, 56, 44, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(166, 56, 44, 0);
+  }
+}
+
+.mic-pulse {
+  animation: micPulse 1.6s ease-in-out infinite;
+}

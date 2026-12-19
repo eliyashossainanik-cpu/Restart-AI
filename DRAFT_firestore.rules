@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isBootstrappedOwnerEmail() {
+      return isVerified() && request.auth.token.email == 'eliyashossainanik2007@gmail.com';
+    }
+    function isAdmin() {
+      return isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ---- Validation Blueprints (never call existing() or diff() inside) ----
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'label', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'label', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 100
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'role', 'status',
+          'dailyLimit', 'dailyUsed', 'usageDate', 'totalLessons',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoUrl', 'role', 'status',
+          'dailyLimit', 'dailyUsed', 'usageDate', 'totalLessons',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 400))
+        && (data.role == 'student' || data.role == 'admin')
+        && (data.status == 'active' || data.status == 'suspended')
+        && data.dailyLimit is int && data.dailyLimit >= 0 && data.dailyLimit <= 5000
+        && data.dailyUsed is int && data.dailyUsed >= 0 && data.dailyUsed <= 5000
+        && isValidDateKey(data.usageDate)
+        && data.totalLessons is int && data.totalLessons >= 0 && data.totalLessons <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedLesson(data, lessonId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'subjectTag', 'language',
+          'summary', 'stepCount', 'bookmarked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'subjectTag', 'language',
+          'summary', 'stepCount', 'bookmarked', 'noteText', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == lessonId && isValidId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subjectTag is string && data.subjectTag.size() >= 1 && data.subjectTag.size() <= 80
+        && (data.language == 'bn' || data.language == 'en')
+        && data.summary is string && data.summary.size() <= 600
+        && data.stepCount is int && data.stepCount >= 1 && data.stepCount <= 20
+        && data.bookmarked is bool
+        && (!('noteText' in data) || (data.noteText is string && data.noteText.size() <= 4000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageLog(data) {
+      return data.keys().hasAll(['ownerId', 'action', 'topic', 'cacheHit', 'dayKey', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'action', 'topic', 'cacheHit', 'dayKey', 'createdAt'])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && (data.action == 'live_sketch' || data.action == 'video_lesson' || data.action == 'tutor_chat' || data.action == 'tts_voice')
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160
+        && data.cacheHit is bool
+        && isValidDateKey(data.dayKey)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCatalogLesson(data, catalogId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subjectTag', 'language', 'summary',
+          'featured', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subjectTag', 'language', 'summary',
+          'featured', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == catalogId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.subjectTag is string && data.subjectTag.size() >= 1 && data.subjectTag.size() <= 80
+        && (data.language == 'bn' || data.language == 'en')
+        && data.summary is string && data.summary.size() <= 600
+        && data.featured is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll([
+          'defaultDailyLimit', 'maintenanceMode',
+          'announcementBn', 'announcementEn', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'defaultDailyLimit', 'maintenanceMode',
+          'announcementBn', 'announcementEn', 'updatedBy', 'updatedAt'
+        ])
+        && data.defaultDailyLimit is int && data.defaultDailyLimit >= 10 && data.defaultDailyLimit <= 5000
+        && data.maintenanceMode is bool
+        && data.announcementBn is string && data.announcementBn.size() <= 240
+        && data.announcementEn is string && data.announcementEn.size() <= 240
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Health Connection Test Document ----
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---- Trusted Admin Registry ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid)
+        && isValidAdminRecord(incoming(), uid)
+        && incoming().createdAt == request.time
+        && ((isOwner(uid) && isBootstrappedOwnerEmail()) || isAdmin());
+      allow update: if false;
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // ---- User Profiles (Non-PII) & Daily Quota ----
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().role == 'student'
+        && incoming().status == 'active'
+        && incoming().dailyLimit <= 100
+        && incoming().dailyUsed == 0
+        && incoming().totalLessons == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(uid)
+            && existing().status == 'active'
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().dailyLimit == existing().dailyLimit
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'dailyUsed', 'usageDate', 'totalLessons', 'updatedAt'])
+            && incoming().dailyUsed <= existing().dailyLimit
+            && (
+              incoming().usageDate != existing().usageDate
+                ? incoming().dailyUsed <= 1
+                : incoming().dailyUsed >= existing().dailyUsed && incoming().dailyUsed <= existing().dailyUsed + 1
+            )
+            && incoming().totalLessons >= existing().totalLessons
+            && incoming().totalLessons <= existing().totalLessons + 1
+          )
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+
+      // Isolated PII subcollection (email)
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
+        allow list: if false;
+        allow create: if isVerified() && isValidId(uid) && isValidId(docId) && docId == 'info'
+          && isOwner(uid)
+          && isValidUserPrivateInfo(incoming(), uid)
+          && incoming().email == request.auth.token.email
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(uid) && isValidId(docId) && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(uid) && incoming().email == request.auth.token.email && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])));
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---- Student Saved Lessons ----
+    match /saved_lessons/{lessonId} {
+      allow get: if isSignedIn() && isValidId(lessonId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(lessonId)
+        && isValidSavedLesson(incoming(), lessonId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(lessonId)
+        && isValidSavedLesson(incoming(), lessonId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['bookmarked', 'noteText', 'title', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(lessonId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Append-Only Usage & Cache Audit Logs ----
+    match /usage_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(logId)
+        && isValidUsageLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // ---- Admin-Managed Shared Curated Catalog ----
+    match /shared_catalog/{catalogId} {
+      allow get: if isValidId(catalogId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(catalogId)
+        && isValidCatalogLesson(incoming(), catalogId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(catalogId)
+        && isValidCatalogLesson(incoming(), catalogId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectTag', 'language', 'summary', 'featured', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(catalogId);
+    }
+
+    // ---- Global Platform Settings ----
+    match /platform_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'global';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'global'
+        && isValidPlatformSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && settingId == 'global'
+        && isValidPlatformSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['defaultDailyLimit', 'maintenanceMode', 'announcementBn', 'announcementEn', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}
